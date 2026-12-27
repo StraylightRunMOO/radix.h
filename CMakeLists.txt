@@ -1,0 +1,72 @@
+cmake_minimum_required(VERSION 3.16)
+project(radix VERSION 0.1.0 LANGUAGES C)
+include(GNUInstallDirs)
+include(CTest)
+include(CMakePackageConfigHelpers)
+set(RADIX_C_STANDARD 11 CACHE STRING "C standard (99 or 11)")
+set_property(CACHE RADIX_C_STANDARD PROPERTY STRINGS 99 11)
+if(NOT RADIX_C_STANDARD MATCHES "^(99|11)$")
+  message(FATAL_ERROR "RADIX_C_STANDARD must be 99 or 11")
+endif()
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+  set(radix_top_level ON)
+else()
+  set(radix_top_level OFF)
+endif()
+option(RADIX_BUILD_EXAMPLES "Build examples" ${radix_top_level})
+option(RADIX_BUILD_BENCHMARKS "Build benchmarks" OFF)
+option(RADIX_PORTABLE "Disable the SSE2/NEON/native 128-bit backend paths" OFF)
+option(RADIX_SANITIZE "Enable ASan and UBSan for local executables" OFF)
+
+add_library(radix INTERFACE)
+add_library(radix::radix ALIAS radix)
+target_include_directories(radix INTERFACE
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+target_compile_features(radix INTERFACE c_std_${RADIX_C_STANDARD})
+if(RADIX_PORTABLE)
+  target_compile_definitions(radix INTERFACE RADIX_PORTABLE)
+endif()
+if(NOT MSVC)
+  target_link_libraries(radix INTERFACE m)
+endif()
+
+function(radix_executable name source)
+  add_executable(${name} ${source} tests/implementation.c)
+  target_link_libraries(${name} PRIVATE radix::radix)
+  set_target_properties(${name} PROPERTIES C_STANDARD ${RADIX_C_STANDARD}
+                        C_STANDARD_REQUIRED YES C_EXTENSIONS OFF)
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -pedantic)
+    if(RADIX_SANITIZE)
+      target_compile_options(${name} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+      target_link_options(${name} PRIVATE -fsanitize=address,undefined)
+    endif()
+  endif()
+endfunction()
+
+if(BUILD_TESTING)
+  radix_executable(radix_tests tests/test_radix.c)
+  add_test(NAME radix_tests COMMAND radix_tests)
+endif()
+if(RADIX_BUILD_EXAMPLES)
+  radix_executable(radix_lexer examples/lexer.c)
+  radix_executable(radix_fixed examples/fixed.c)
+endif()
+if(RADIX_BUILD_BENCHMARKS)
+  radix_executable(radix_bench bench/bench_radix.c)
+endif()
+
+install(FILES include/radix.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES LICENSE third_party/fp-LICENSE third_party/ryu-LICENSE-Boost
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/radix)
+install(TARGETS radix EXPORT radix-targets)
+install(EXPORT radix-targets NAMESPACE radix:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/radix)
+configure_package_config_file(cmake/radix-config.cmake.in
+  ${CMAKE_CURRENT_BINARY_DIR}/radix-config.cmake
+  INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/radix)
+write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/radix-config-version.cmake
+  VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/radix-config.cmake
+              ${CMAKE_CURRENT_BINARY_DIR}/radix-config-version.cmake
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/radix)
