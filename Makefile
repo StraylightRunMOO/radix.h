@@ -14,17 +14,23 @@ $(BUILD):
 	mkdir -p $@
 $(BUILD)/test_radix: tests/test_radix.c $(IMPL) $(HEADER) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) tests/test_radix.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
+$(BUILD)/abi: tests/test_abi.c $(IMPL) $(HEADER) third_party/mathbits/number_abi.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) tests/test_abi.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
+$(BUILD)/complex: examples/complex.c $(IMPL) $(HEADER) | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) examples/complex.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/lexer: examples/lexer.c $(IMPL) $(HEADER) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) examples/lexer.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/fixed: examples/fixed.c $(IMPL) $(HEADER) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) examples/fixed.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/bench: bench/bench_radix.c $(IMPL) $(HEADER) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) bench/bench_radix.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
-test: $(BUILD)/test_radix
+test: $(BUILD)/test_radix $(BUILD)/abi
 	$(BUILD)/test_radix
-examples: $(BUILD)/lexer $(BUILD)/fixed
+	$(BUILD)/abi
+examples: $(BUILD)/lexer $(BUILD)/fixed $(BUILD)/complex
 	$(BUILD)/lexer
 	$(BUILD)/fixed
+	$(BUILD)/complex
 bench: $(BUILD)/bench
 	$(BUILD)/bench
 regenerate:

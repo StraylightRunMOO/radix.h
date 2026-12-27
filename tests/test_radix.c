@@ -1,4 +1,5 @@
 #include "radix.h"
+#include "../third_party/mathbits/number_abi.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +34,7 @@ static void scan_and_fixed(void) {
     CHECK(d.length==10 && d.significand==125 && d.exponent10==-2 &&
           d.fits_u64 && d.exponent_exact && d.significant_digits==3);
     CHECK(radix_decimal_ratio(&d,&r)==RADIX_OK && r.numerator==5 && r.denominator==4);
+    CHECK(memcmp(r.reserved,"\0\0\0\0\0\0\0",7)==0);
     CHECK(radix_decimal_q64(&d,16,&i)==RADIX_OK && i==81920);
     CHECK(radix_scan_full(span,sizeof(span),&d)==RADIX_TRAILING && d.length==10);
     CHECK(SCAN("-000.000e999999999999",&d)==RADIX_OK && d.zero && d.negative);
@@ -170,6 +172,10 @@ static void locale_check(void) {
         CHECK(F64("2.54",&d)==RADIX_OK && d==2.54);
         CHECK(F64("2,54",&d)==RADIX_TRAILING);
         CHECK(radix_format_f64(d,s,sizeof(s),NULL)==RADIX_OK && strcmp(s,"2.54E0")==0);
+        {
+            mb_complex64 z;
+            CHECK(radix_parse_c64("2.54-1.5i",9,&z)==RADIX_OK && z.re==2.54 && z.im==-1.5);
+        }
         puts("radix: decimal-comma locale independence passed");
     } else puts("radix: decimal-comma locale not installed (skip)");
     CHECK(setlocale(LC_NUMERIC,"C")!=NULL);
@@ -187,7 +193,7 @@ static void malformed_spans(void) {
         radix_status st;
         CHECK(s!=NULL);
         for(j=0;j<n;++j) {
-            const char alphabet[]="0123456789.+-eE,_xyz ";
+            const char alphabet[]="0123456789.+-eE,_xyzij \t";
             s[j]=(rng()&3u) ? alphabet[rng()%(sizeof(alphabet)-1u)] : (char)(unsigned char)rng();
         }
         st=radix_scan(s,n,&d);
@@ -198,16 +204,138 @@ static void malformed_spans(void) {
             st=radix_decimal_f32(&d,&f);
             CHECK(st==RADIX_OK || st==RADIX_OVERFLOW || st==RADIX_UNDERFLOW);
         }
+        {
+            mb_complex64 z;
+            mb_complex32 w;
+            radix_complex_decimal cd;
+            st=radix_scan_complex_full(s,n,&cd);
+            if(st==RADIX_OK) {
+                st=radix_complex_decimal_c64(&cd,&z);
+                CHECK(st==RADIX_OK || st==RADIX_OVERFLOW || st==RADIX_UNDERFLOW);
+                st=radix_complex_decimal_c32(&cd,&w);
+                CHECK(st==RADIX_OK || st==RADIX_OVERFLOW || st==RADIX_UNDERFLOW);
+            }
+        }
         free(s);
+    }
+}
+
+#define C64(s, z) radix_parse_c64((s), sizeof(s)-1u, (z))
+#define C32(s, z) radix_parse_c32((s), sizeof(s)-1u, (z))
+#define CSCAN(s, d) radix_scan_complex_full((s), sizeof(s)-1u, (d))
+
+static void complex_edges(void) {
+    mb_complex64 z = {123.,456.};
+    mb_complex32 w = {123.f,456.f};
+    radix_complex_decimal d;
+    mb_ratio64 exact;
+    char buf[RADIX_COMPLEX_FORMAT_CAP] = "untouched";
+    char large[RADIX_MAX_COMPLEX_TOKEN+1u];
+    size_t n = 0;
+    const char raw[] = {'3',' ','-',' ','2','i'};
+    CHECK(C64("i",&z)==RADIX_OK && z.re==0. && z.im==1.);
+    CHECK(C64("-i",&z)==RADIX_OK && z.re==0. && z.im==-1.);
+    CHECK(C64("+j",&z)==RADIX_OK && z.re==0. && z.im==1.);
+    CHECK(C64("3i",&z)==RADIX_OK && z.re==0. && z.im==3.);
+    CHECK(C64("3 + 2i",&z)==RADIX_OK && z.re==3. && z.im==2.);
+    CHECK(radix_parse_c64(raw,sizeof(raw),&z)==RADIX_OK && z.re==3. && z.im==-2.);
+    CHECK(C64(" \t-3.5e+1 - i\t ",&z)==RADIX_OK && z.re==-35. && z.im==-1.);
+    CHECK(C64("2.5e-3 - 7e2j",&z)==RADIX_OK && z.re==0.0025 && z.im==-700.);
+    CHECK(C64("3.14",&z)==RADIX_OK && z.re==3.14 && bits64(z.im)==0);
+    CHECK(C64("-0-0i",&z)==RADIX_OK && signbit(z.re) && signbit(z.im));
+    CHECK(C64("-0i",&z)==RADIX_OK && bits64(z.re)==0 && signbit(z.im));
+    CHECK(C32("-0+0i",&w)==RADIX_OK && signbit(w.re) && !signbit(w.im));
+    CHECK(CSCAN("2.54 - 0.125i",&d)==RADIX_OK &&
+          d.re.magnitude.significand==254 && d.re.magnitude.exponent10==-2 &&
+          d.im.magnitude.significand==125 && d.im.magnitude.exponent10==-3 &&
+          !d.im.magnitude.negative && d.im.negative);
+    CHECK(radix_decimal_ratio(&d.im.magnitude,&exact)==RADIX_OK &&
+          exact.numerator==1 && exact.denominator==8 && !exact.negative);
+    CHECK(radix_complex_decimal_c64(&d,&z)==RADIX_OK && z.re==2.54 && z.im==-0.125);
+    CHECK(CSCAN("i",&d)==RADIX_OK && d.re.magnitude.zero && d.im.magnitude.significand==1);
+    CHECK(C64("1e-999-1e999i",&z)==RADIX_OVERFLOW && bits64(z.re)==0 &&
+          isinf(z.im) && signbit(z.im));
+    CHECK(C64("-1e-999+2i",&z)==RADIX_UNDERFLOW && signbit(z.re) && z.im==2.);
+    CHECK(C64("3-4i",&z)==RADIX_OK);
+    CHECK(C64("3 + ",&z)==RADIX_INVALID && z.re==3. && z.im==-4.);
+    CHECK(C64("3+2",&z)==RADIX_INVALID);
+    CHECK(C64("1e+i",&z)==RADIX_INVALID);
+    CHECK(C64("3 + -2i",&z)==RADIX_INVALID);
+    CHECK(C64("3+2 i",&z)==RADIX_INVALID);
+    CHECK(C64("3-2i+1",&z)==RADIX_TRAILING);
+    CHECK(C64("2i+3",&z)==RADIX_TRAILING);
+    CHECK(C64("3+2ii",&z)==RADIX_TRAILING);
+    CHECK(C64("3+2I",&z)==RADIX_INVALID);
+    CHECK(C64("3+2*i",&z)==RADIX_INVALID);
+    CHECK(C64("3+NaNi",&z)==RADIX_INVALID);
+    CHECK(C64("  ",&z)==RADIX_INVALID);
+    CHECK(C64("3+2i\0",&z)==RADIX_TRAILING);
+    CHECK(radix_parse_c64(NULL,5,&z)==RADIX_INVALID);
+    CHECK(radix_parse_c64("i",1,NULL)==RADIX_INVALID);
+    CHECK(radix_scan_complex_full("i",1,NULL)==RADIX_INVALID);
+    CHECK(radix_complex_decimal_c64(NULL,&z)==RADIX_INVALID);
+    CHECK(z.re==3. && z.im==-4.);
+    memset(large,'1',sizeof(large));
+    CHECK(radix_scan_complex_full(large,sizeof(large),&d)==RADIX_LIMIT);
+    CHECK(radix_scan_complex_full(large,RADIX_MAX_TOKEN+1u,&d)==RADIX_LIMIT);
+    /* Each max-size magnitude fits independently in the complex span. */
+    memset(large,'0',sizeof(large));
+    large[RADIX_MAX_TOKEN-1u]='1';
+    large[RADIX_MAX_TOKEN]='+';
+    large[2u*RADIX_MAX_TOKEN]='1';
+    large[2u*RADIX_MAX_TOKEN+1u]='i';
+    CHECK(radix_parse_c64(large,2u*RADIX_MAX_TOKEN+2u,&z)==RADIX_OK && z.re==1. && z.im==1.);
+    /* Just above a binary32 midpoint, for both signs and components. */
+    CHECK(C32("1.00000005960464477539062500000001-1.00000005960464477539062500000001i",&w)==RADIX_OK &&
+          bits32(w.re)==UINT32_C(0x3f800001) && bits32(w.im)==UINT32_C(0xbf800001));
+    CHECK(C64("-0-0i",&z)==RADIX_OK);
+    CHECK(radix_format_c64(z,buf,1,&n)==RADIX_BUFFER && n==9 && strcmp(buf,"untouched")==0);
+    CHECK(radix_format_c64(z,NULL,0,&n)==RADIX_BUFFER && n==9);
+    CHECK(radix_format_c64(z,buf,sizeof(buf),&n)==RADIX_OK && strcmp(buf,"-0E0-0E0i")==0);
+    CHECK(radix_parse_c64(buf,n,&z)==RADIX_OK && signbit(z.re) && signbit(z.im));
+    z.im=INFINITY;
+    CHECK(radix_format_c64(z,buf,sizeof(buf),&n)==RADIX_NONFINITE && strcmp(buf,"-0E0-0E0i")==0);
+    CHECK(C64("3+2i",&z)==RADIX_OK);
+    CHECK(radix_format_c64(z,buf,sizeof(buf),&n)==RADIX_OK && strcmp(buf,"3E0+2E0i")==0);
+    CHECK(radix_format_c64(z,NULL,1,&n)==RADIX_INVALID);
+    CHECK(C32("-0-0i",&w)==RADIX_OK && radix_format_c32(w,buf,sizeof(buf),&n)==RADIX_OK &&
+          strcmp(buf,"-0E0-0E0i")==0 && radix_parse_c32(buf,n,&w)==RADIX_OK &&
+          signbit(w.re) && signbit(w.im));
+}
+
+static void complex_roundtrips(void) {
+    unsigned i;
+    char buf[RADIX_COMPLEX_FORMAT_CAP];
+    for (i=0;i<100000u;++i) {
+        uint64_t a=rng(),b=rng();
+        uint32_t c=(uint32_t)rng(),d=(uint32_t)rng();
+        mb_complex64 z,w;
+        mb_complex32 x,y;
+        size_t n;
+        memcpy(&z.re,&a,8); memcpy(&z.im,&b,8);
+        memcpy(&x.re,&c,4); memcpy(&x.im,&d,4);
+        if (isfinite(z.re) && isfinite(z.im)) {
+            CHECK(radix_format_c64(z,buf,sizeof(buf),&n)==RADIX_OK);
+            CHECK(n==strlen(buf) && n<RADIX_COMPLEX_FORMAT_CAP);
+            CHECK(radix_parse_c64(buf,n,&w)==RADIX_OK);
+            CHECK(bits64(w.re)==a && bits64(w.im)==b);
+        }
+        if (isfinite(x.re) && isfinite(x.im)) {
+            CHECK(radix_format_c32(x,buf,sizeof(buf),&n)==RADIX_OK);
+            CHECK(radix_parse_c32(buf,n,&y)==RADIX_OK);
+            CHECK(bits32(y.re)==c && bits32(y.im)==d);
+        }
     }
 }
 
 int main(void) {
     scan_and_fixed();
     edge();
+    complex_edges();
+    complex_roundtrips();
     random_checks();
     locale_check();
     malformed_spans();
-    puts("radix: scanner, exact conversion, edge cases, 150k random round trips and 20k decimal oracle cases passed");
+    puts("radix: scanner, exact conversion, scalar/complex edge cases, 150k scalar and 100k complex round-trip iterations, and 20k decimal oracle cases passed");
     return 0;
 }

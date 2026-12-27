@@ -36,3 +36,17 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+  shared-abi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: StraylightRunMOO/mathbits
+          ref: 9a60e48b2efcf20a68d433b9f8e9c69406db6e21
+          path: deps/mathbits
+      - run: cmp third_party/mathbits/number_abi.h deps/mathbits/include/mathbits/number_abi.h
+      - run: |
+          cc -std=c11 -pedantic -Wall -Wextra -Werror -Iinclude -c tests/implementation.c -o /tmp/radix-abi.o
+          c++ -std=c++11 -pedantic -Wall -Wextra -Werror -Iinclude -Ideps/mathbits/include tests/test_abi_cpp.cpp /tmp/radix-abi.o -lm -o /tmp/radix-abi-cpp
+          /tmp/radix-abi-cpp

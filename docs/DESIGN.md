@@ -76,3 +76,29 @@ license texts, and wires a switch for scalar arithmetic/specific SIMD
 backends. It is a maintainer tool only. The upstream FFC source includes
 additional internal functionality (not part of the Radix public API);
 prefixed backend symbols are private implementation details and not an ABI.
+
+## Complex literal codec and numeric ABI (v0.2)
+
+The complex codec is deliberately full-span and real-first. It parses a
+coefficient as an unsigned scalar descriptor with an external sign. This is
+necessary for text such as `3 - 2i`, where the minus sign and coefficient
+are not contiguous. The implicit +/-i coefficient borrows a static "1"
+and the missing component borrows "0". Every explicit magnitude points
+into the supplied input. Component conversion applies the sign after
+nearest-even magnitude conversion, preserving negative zero and infinity.
+An overflow in either component wins over underflow-to-zero; the complete
+pair is committed only after both conversions have a value-producing status.
+
+Formatting always emits the two components separately via Ryu, appending
+an explicit separator and imaginary-unit suffix. This avoids loss of
+signed-zero components, accidental re-parsing as an integer, or conversion
+via a wider floating-point type. Buffer errors never write partial text.
+
+Radix's complex and ratio typedefs alias the canonical
+[Mathbits numeric ABI](https://github.com/StraylightRunMOO/mathbits/blob/9a60e48b2efcf20a68d433b9f8e9c69406db6e21/docs/NUMBER_ABI.md).
+The embedded header is identical to the canonical file and checks
+incompatible versions regardless of include order. The ABI specifies
+native-endian value layouts and storage IDs, not a serialized bitstream,
+VM representation, tensor shape/strides or owning-object ABI. External
+clients with split-complex or packed/untyped storage need actual layout
+adapters rather than unsafe pointer casts.

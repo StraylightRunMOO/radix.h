@@ -21,6 +21,8 @@ It preserves the decimal as a decimal until you actually ask for a binary float.
   scientific notation.
 - Checked signed/unsigned 64-bit integer parsing in bases 2–36.
 - Exact-rational fixed-point conversion with ties-to-even rounding.
+- Direct binary32/binary64 complex number parsing and formatting.
+- Common [Mathbits numeric ABI v1](https://github.com/StraylightRunMOO/mathbits/blob/9a60e48b2efcf20a68d433b9f8e9c69406db6e21/docs/NUMBER_ABI.md) storage types and dtype IDs.
 - Explicit status/error contracts; signed zero and representable subnormals.
 - Optional portable backend; no compulsory SIMD or native 128-bit integer type.
 
@@ -72,6 +74,65 @@ double value;
 radix_status status = radix_parse_f64("3.141592653589793", 17, &value);
 ```
 
+## Complex numbers (v0.2)
+
+```c
+mb_complex64 z;
+char buf[RADIX_COMPLEX_FORMAT_CAP];
+
+if (radix_parse_c64("3 + 2i", 6, &z) == RADIX_OK &&
+    radix_format_c64(z, buf, sizeof(buf), NULL) == RADIX_OK) {
+    puts(buf); /* 3E0+2E0i */
+}
+```
+
+Accepted examples: `i`, `-i`, `3j`, `3 + 2i`, `3 - i`,
+`2.5e-3 - 7e2i`, and `3.14`. The complex codec accepts ASCII spaces and
+tabs outside decimals and around signs; the imaginary suffix must be
+adjacent to its coefficient. Lowercase `i` and `j` are accepted; output
+always uses `i`. It is a full-span literal codec, not an expression
+evaluator: `2i+3`, `3+2*i`, mixed nested signs, parentheses, nonfinite
+values and embedded NUL are not accepted. Each component is bounded by
+RADIX_MAX_TOKEN, and the entire span by RADIX_MAX_COMPLEX_TOKEN.
+
+`radix_scan_complex_full` retains the unsigned exact decimal descriptor
+and a separate sign for each component. This allows `3 - 2i` to preserve
+the exact source spans without inventing a signed contiguous token.
+Implicit zero and unit magnitudes borrow static spans. Use regular
+decimal-to-ratio conversion on each magnitude and apply its component sign.
+
+Both binary widths are converted **directly**, including subnormal and
+nearest-even midpoint cases. Missing components are positive zero.
+The canonical format always includes both components to preserve each
+signed zero, even `-0E0-0E0i`. Range errors write the whole converted
+pair, with overflow taking precedence over underflow-to-zero. Other
+errors leave the output untouched.
+
+### Shared numeric ABI
+
+Radix embeds a byte-identical copy of Mathbits'
+[`number_abi.h`](https://github.com/StraylightRunMOO/mathbits/blob/9a60e48b2efcf20a68d433b9f8e9c69406db6e21/include/mathbits/number_abi.h).
+
+- `radix_complex32` = `mb_complex32` (8 bytes)
+- `radix_complex64` = `mb_complex64` (16 bytes)
+- `radix_ratio` = `mb_ratio64` (24 bytes; sign byte and zeroed reserved bytes)
+- `mb_dtype` is a fixed uint32_t type ID with an explicit element-size map.
+
+The ABI also defines portable low/high-limb i128/u128 storage, raw F16/BF16
+bits, fixed-point raw types, and standard integer/float aliases. No
+runtime arithmetic or VM representation is imposed on client libraries.
+No external include is required; compatible Mathbits and Radix headers
+can be used in either order. Incompatible revisions are compile errors.
+
+**Migration from v0.1:** rebuild clients using `radix_ratio`.
+Its typedef name and named numerator/denominator/negative fields remain,
+but it is now an alias of `mb_ratio64`, with a uint8_t sign and explicit
+reserved bytes. Code using the old `struct radix_ratio` tag or assuming
+its old layout needs updating. Initialize aggregates with `{0}` and
+assign fields (or fully initialize the new reserved bytes). This is not
+a stable on-disk format, nor permission to alias complex structs as
+scalar arrays.
+
 ## API
 
 | Function | Contract |
@@ -84,6 +145,10 @@ radix_status status = radix_parse_f64("3.141592653589793", 17, &value);
 | `radix_decimal_q64` | Exact-rational signed fixed point, 0–63 fractional bits, nearest-even. |
 | `radix_parse_i64 / u64` | Full-span integer conversion, explicit base 2–36. |
 | `radix_format_f32 / f64` | Finite shortest round-trip significand in scientific notation. |
+| `radix_scan_complex_full` | Exact signed-magnitude complex decomposition. |
+| `radix_complex_decimal_c32 / c64` | Convert the two components directly. |
+| `radix_parse_c32 / c64` | Parse a full complex literal into a shared ABI value. |
+| `radix_format_c32 / c64` | Canonical finite complex output, including both zero signs. |
 | `radix_status_string` | Human-readable diagnostic. |
 
 The complete ownership, lifetime, alignment, aliasing, threading, and error
@@ -146,6 +211,7 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ./build/radix_lexer
 ./build/radix_fixed
+./build/radix_complex
 ./build/radix_bench
 cmake --install build --prefix "$PWD/install"
 ```
@@ -168,19 +234,23 @@ native 128-bit code paths; the compiler may of course optimize scalar C.
 
 ## Performance
 
-Initial **measured**, not target, figures: 8,192 moderate-magnitude decimal
+v0.2 **measured**, not target, figures: 8,192 moderate-magnitude decimal
 tokens × 128 repeats, GCC 14.2, C11, `-O3`, one thread, AMD EPYC 9V74
 virtualized Linux host. CPU time; the dataset is reused. Native uses
 `-march=native`; portable uses `-DRADIX_PORTABLE` with default architecture.
 
 | Operation | Native ns/token | Portable ns/token |
 |---|---:|---:|
-| Scan/decompose | 49.64 | 48.90 |
-| Full f64 parse | 90.89 | 78.33 |
-| libc `strtod` | 85.51 | 88.29 |
-| Ryu f64 format | 40.34 | 45.41 |
+| Scan/decompose | 47.62 | 49.03 |
+| Full f64 parse | 79.82 | 73.68 |
+| libc `strtod` | 87.47 | 83.19 |
+| Ryu f64 format | 38.60 | 38.24 |
+| Full c64 parse (pair) | 167.60 | 150.68 |
+| Ryu c64 format (pair) | 95.10 | 105.54 |
 
-The first version prioritizes semantics and correctness over winning every
+Complex timings are per pair, not per component; the benchmark combines
+two scalar samples, verifies their parsed values, and then times complete
+complex parse/format calls. The implementation prioritizes semantics and correctness over winning every
 benchmark. The public parser scans before invoking the independently
 implemented conversion backend; the extra pass costs time. These single-run
 numbers are not statistically stable architecture comparisons, nor a
@@ -198,7 +268,7 @@ claim of universal superiority to libc. See [ROADMAP.md](ROADMAP.md).
 - Dyplex: decimal-to-integer fixed-point input without double rounding.
 
 [Integration notes](docs/INTEGRATION.md) explain how to wire this into
-existing lexers; existing projects are not modified by this release.
+existing lexers; Mathbits now publishes the common ABI; the other client libraries are not modified by this release.
 
 ## License and provenance
 

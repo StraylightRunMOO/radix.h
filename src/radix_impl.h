@@ -152,7 +152,7 @@ radix_status radix_parse_f32(const char *s, size_t n, float *out) {
 }
 
 radix_status radix_decimal_ratio(const radix_decimal *d, radix_ratio *out) {
-    radix_ratio r;
+    radix_ratio r = {0};
     unsigned a, b;
     int32_t e;
     if (!out || !radix_descriptor_valid(d)) return RADIX_INVALID;
@@ -192,7 +192,7 @@ static int64_t radix_signed(uint64_t magnitude, bool neg) {
     return magnitude == (uint64_t)INT64_MAX + 1u ? INT64_MIN : -(int64_t)magnitude;
 }
 
-radix_status radix_decimal_q64(const radix_decimal *d, unsigned bits, int64_t *out) {
+radix_status radix_decimal_q64(const radix_decimal *d, unsigned bits, mb_q64 *out) {
     radix_ratio r;
     radix_status st;
     uint64_t q, rem, limit;
@@ -281,6 +281,175 @@ radix_status radix_format_f64(double v, char *out, size_t cap, size_t *written) 
     if (!isfinite(v)) return RADIX_NONFINITE;
     radix_ryu_d2s_buffered(v, tmp);
     return radix_copy_format(tmp, out, cap, written);
+}
+
+/* Complex codec. Explicit signs are kept outside component decimal spans,
+ * so even "3 - 2i" has two truthful/scanner-produced descriptors. */
+static void radix_complex_space(const char *s, size_t n, size_t *i) {
+    while (*i < n && (s[*i] == ' ' || s[*i] == '\t')) ++*i;
+}
+
+static bool radix_imaginary_unit(char c) { return c == 'i' || c == 'j'; }
+
+static radix_status radix_complex_implicit(radix_complex_component *c,
+                                            bool one, bool negative) {
+    radix_status st = radix_scan_full(one ? "1" : "0", 1u, &c->magnitude);
+    if (st == RADIX_OK) c->negative = negative;
+    return st;
+}
+
+/* Parse a nonnegative coefficient or implicit unit; caller handles sign.
+ * A decimal suffix must be adjacent; no spaces within a coefficient. */
+static radix_status radix_complex_coefficient(const char *s, size_t n,
+                                               size_t *i, bool negative,
+                                               radix_complex_component *c,
+                                               bool *imaginary) {
+    radix_status st;
+    size_t start = *i;
+    if (start == n) return RADIX_INVALID;
+    if (radix_imaginary_unit(s[start])) {
+        *imaginary = true;
+        ++*i;
+        return radix_complex_implicit(c, true, negative);
+    }
+    if (!radix_digit(s[start]) && s[start] != '.') return RADIX_INVALID;
+    st = radix_scan(s + start, n - start, &c->magnitude);
+    if (st != RADIX_OK) return st;
+    c->negative = negative;
+    *i += c->magnitude.length;
+    *imaginary = *i < n && radix_imaginary_unit(s[*i]);
+    if (*imaginary) ++*i;
+    return RADIX_OK;
+}
+
+radix_status radix_scan_complex_full(const char *s, size_t n,
+                                      radix_complex_decimal *out) {
+    radix_complex_decimal d;
+    radix_complex_component first;
+    radix_status st;
+    bool neg = false, imaginary = false;
+    size_t i = 0;
+    if (!s || !out || !n) return RADIX_INVALID;
+    if (n > RADIX_MAX_COMPLEX_TOKEN) return RADIX_LIMIT;
+    radix_complex_space(s,n,&i);
+    if (i < n && (s[i] == '+' || s[i] == '-')) {
+        neg = s[i++] == '-';
+        radix_complex_space(s,n,&i);
+    }
+    st = radix_complex_coefficient(s,n,&i,neg,&first,&imaginary);
+    if (st != RADIX_OK) return st;
+    radix_complex_space(s,n,&i);
+    if (imaginary) {
+        if (i != n) return RADIX_TRAILING;
+        st = radix_complex_implicit(&d.re,false,false);
+        if (st != RADIX_OK) return st;
+        d.im = first;
+    } else {
+        d.re = first;
+        if (i == n) {
+            st = radix_complex_implicit(&d.im,false,false);
+            if (st != RADIX_OK) return st;
+        } else {
+            if (s[i] != '+' && s[i] != '-') return RADIX_TRAILING;
+            neg = s[i++] == '-';
+            radix_complex_space(s,n,&i);
+            st = radix_complex_coefficient(s,n,&i,neg,&d.im,&imaginary);
+            if (st != RADIX_OK) return st;
+            if (!imaginary) return RADIX_INVALID;
+            radix_complex_space(s,n,&i);
+            if (i != n) return RADIX_TRAILING;
+        }
+    }
+    *out = d;
+    return RADIX_OK;
+}
+
+static bool radix_complex_value_status(radix_status st) {
+    return st == RADIX_OK || st == RADIX_OVERFLOW || st == RADIX_UNDERFLOW;
+}
+
+static radix_status radix_complex_range_status(radix_status a, radix_status b) {
+    if (a == RADIX_OVERFLOW || b == RADIX_OVERFLOW) return RADIX_OVERFLOW;
+    if (a == RADIX_UNDERFLOW || b == RADIX_UNDERFLOW) return RADIX_UNDERFLOW;
+    return RADIX_OK;
+}
+
+radix_status radix_complex_decimal_c32(const radix_complex_decimal *d,
+                                        radix_complex32 *out) {
+    radix_complex32 v;
+    radix_status a,b;
+    if (!d || !out) return RADIX_INVALID;
+    a = radix_decimal_f32(&d->re.magnitude, &v.re);
+    if (!radix_complex_value_status(a)) return a;
+    b = radix_decimal_f32(&d->im.magnitude, &v.im);
+    if (!radix_complex_value_status(b)) return b;
+    v.re = d->re.negative ? -v.re : v.re;
+    v.im = d->im.negative ? -v.im : v.im;
+    *out = v;
+    return radix_complex_range_status(a,b);
+}
+
+radix_status radix_complex_decimal_c64(const radix_complex_decimal *d,
+                                        radix_complex64 *out) {
+    radix_complex64 v;
+    radix_status a,b;
+    if (!d || !out) return RADIX_INVALID;
+    a = radix_decimal_f64(&d->re.magnitude, &v.re);
+    if (!radix_complex_value_status(a)) return a;
+    b = radix_decimal_f64(&d->im.magnitude, &v.im);
+    if (!radix_complex_value_status(b)) return b;
+    v.re = d->re.negative ? -v.re : v.re;
+    v.im = d->im.negative ? -v.im : v.im;
+    *out = v;
+    return radix_complex_range_status(a,b);
+}
+
+radix_status radix_parse_c32(const char *s, size_t n, radix_complex32 *out) {
+    radix_complex_decimal d;
+    radix_status st;
+    if (!out) return RADIX_INVALID;
+    st = radix_scan_complex_full(s,n,&d);
+    return st == RADIX_OK ? radix_complex_decimal_c32(&d,out) : st;
+}
+
+radix_status radix_parse_c64(const char *s, size_t n, radix_complex64 *out) {
+    radix_complex_decimal d;
+    radix_status st;
+    if (!out) return RADIX_INVALID;
+    st = radix_scan_complex_full(s,n,&d);
+    return st == RADIX_OK ? radix_complex_decimal_c64(&d,out) : st;
+}
+
+radix_status radix_format_c32(radix_complex32 v, char *out,
+                              size_t cap, size_t *written) {
+    char tmp[RADIX_COMPLEX_FORMAT_CAP];
+    size_t a,b;
+    radix_status st;
+    if (!isfinite(v.re) || !isfinite(v.im)) return RADIX_NONFINITE;
+    st = radix_format_f32(v.re,tmp,sizeof(tmp),&a);
+    if (st != RADIX_OK) return st;
+    tmp[a++] = signbit(v.im) ? '-' : '+';
+    st = radix_format_f32(fabsf(v.im),tmp+a,sizeof(tmp)-a,&b);
+    if (st != RADIX_OK) return st;
+    tmp[a+b] = 'i';
+    tmp[a+b+1u] = '\0';
+    return radix_copy_format(tmp,out,cap,written);
+}
+
+radix_status radix_format_c64(radix_complex64 v, char *out,
+                              size_t cap, size_t *written) {
+    char tmp[RADIX_COMPLEX_FORMAT_CAP];
+    size_t a,b;
+    radix_status st;
+    if (!isfinite(v.re) || !isfinite(v.im)) return RADIX_NONFINITE;
+    st = radix_format_f64(v.re,tmp,sizeof(tmp),&a);
+    if (st != RADIX_OK) return st;
+    tmp[a++] = signbit(v.im) ? '-' : '+';
+    st = radix_format_f64(fabs(v.im),tmp+a,sizeof(tmp)-a,&b);
+    if (st != RADIX_OK) return st;
+    tmp[a+b] = 'i';
+    tmp[a+b+1u] = '\0';
+    return radix_copy_format(tmp,out,cap,written);
 }
 
 const char *radix_status_string(radix_status st) {

@@ -75,13 +75,204 @@ DEALINGS IN THE SOFTWARE.
 #include <stdint.h>
 #include <stdbool.h>
 
+/*
+MIT License
+
+Copyright (c) 2026 StraylightRunMOO
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+/*
+ * mathbits number_abi.h — Straylight numeric storage ABI, revision 1.
+ * Copyright (c) 2026 StraylightRunMOO.
+ * SPDX-License-Identifier: MIT
+ *
+ * This header is the canonical definition in mathbits. Other single-header
+ * libraries may embed a byte-for-byte copy, including the version check.
+ * No implementation macro, allocator, math library, or compiler extensions.
+ */
+#ifndef MATHBITS_NUMBER_ABI_H
+#define MATHBITS_NUMBER_ABI_H
+#define MATHBITS_NUMBER_ABI_VERSION 1u
+
+#include <stddef.h>
+#include <stdint.h>
+#include <limits.h>
+#include <float.h>
+
+#if CHAR_BIT != 8 || FLT_RADIX != 2 || FLT_MANT_DIG != 24 || FLT_MAX_EXP != 128 || FLT_MIN_EXP != -125 || \
+    DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 || DBL_MIN_EXP != -1021
+#error "Mathbits number ABI requires 8-bit bytes, binary32 and binary64"
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define RADIX_VERSION "0.1.0"
+/* Native-endian, naturally aligned storage. Scalar aliases are not new
+ * arithmetic types. F16/BF16 are raw encoded bits, not C arithmetic types.
+ * bool8 is exactly 0 or 1, not an arbitrary C/C++ bool representation. */
+typedef uint8_t mb_bool8;
+typedef int8_t mb_i8;
+typedef uint8_t mb_u8;
+typedef int16_t mb_i16;
+typedef uint16_t mb_u16;
+typedef int32_t mb_i32;
+typedef uint32_t mb_u32;
+typedef int64_t mb_i64;
+typedef uint64_t mb_u64;
+typedef uint16_t mb_f16_bits;
+typedef uint16_t mb_bf16_bits;
+typedef float mb_f32;
+typedef double mb_f64;
+
+/* Explicit two-limb integers, least-significant limb first (by field,
+ * independent of host byte order). Signed values are 128-bit two's
+ * complement bit patterns, not a signed native compiler extension.
+ * Arithmetic, overflow and promotion policy belong to the caller. */
+typedef struct mb_u128 { uint64_t lo, hi; } mb_u128;
+typedef struct mb_i128 { uint64_t lo, hi; } mb_i128;
+
+/* Interleaved by value. Width in type name is per component, NOT total bits.
+ * For array interop use matching typed storage or copy fields/memcpy;
+ * do not cast an array of structs to an array of scalars or another struct
+ * type and dereference it. Split arrays stay split at their API boundary. */
+typedef struct mb_complex32 { mb_f32 re, im; } mb_complex32;
+typedef struct mb_complex64 { mb_f64 re, im; } mb_complex64;
+
+/* Exact reduced sign-magnitude ratio, denominator > 0, negative 0 or 1.
+ * Zero has denominator 1, either sign is permitted. Reserved bytes MUST be
+ * zero in producers; consumers ignore them in ABI v1. No ownership. */
+typedef struct mb_ratio64 {
+    uint64_t numerator, denominator;
+    uint8_t negative;
+    uint8_t reserved[7];
+} mb_ratio64;
+
+/* Fixed-point storage. For q64 the number of fractional bits (0..63)
+ * must be supplied by the surrounding API/metadata, not per sample.
+ * q16_16 and uq16_16 have an intrinsic 16-bit fractional scale. */
+typedef int64_t mb_q64;
+typedef int32_t mb_q16_16;
+typedef uint32_t mb_uq16_16;
+
+/* Stable explicit numeric dtype IDs. Not GGML/Safetensors/NumPy IDs,
+ * not a VM NaN-box tag, not an on-disk serialization format.
+ * Use mb_dtype, not an enum object, across C/FFI boundaries. */
+typedef uint32_t mb_dtype;
+enum {
+    MB_DTYPE_INVALID = 0,
+    MB_DTYPE_BOOL8 = 1,
+    MB_DTYPE_I8 = 2,
+    MB_DTYPE_U8 = 3,
+    MB_DTYPE_I16 = 4,
+    MB_DTYPE_U16 = 5,
+    MB_DTYPE_I32 = 6,
+    MB_DTYPE_U32 = 7,
+    MB_DTYPE_I64 = 8,
+    MB_DTYPE_U64 = 9,
+    MB_DTYPE_I128 = 10,
+    MB_DTYPE_U128 = 11,
+    MB_DTYPE_F16 = 12,
+    MB_DTYPE_BF16 = 13,
+    MB_DTYPE_F32 = 14,
+    MB_DTYPE_F64 = 15,
+    MB_DTYPE_COMPLEX_F32 = 16,
+    MB_DTYPE_COMPLEX_F64 = 17,
+    MB_DTYPE_RATIO64 = 18,
+    MB_DTYPE_Q64 = 19,
+    MB_DTYPE_Q16_16 = 20,
+    MB_DTYPE_UQ16_16 = 21
+};
+
+/* Element storage size in bytes; 0 for unknown/non-storage IDs.
+ * No allocation, no side effects, reentrant, no pointers/aliasing contract.
+ * This does not determine alignment, quantization block size, or Q metadata. */
+static inline size_t mb_dtype_size(mb_dtype dtype) {
+    switch (dtype) {
+        case MB_DTYPE_BOOL8: case MB_DTYPE_I8: case MB_DTYPE_U8: return 1;
+        case MB_DTYPE_I16: case MB_DTYPE_U16:
+        case MB_DTYPE_F16: case MB_DTYPE_BF16: return 2;
+        case MB_DTYPE_I32: case MB_DTYPE_U32: case MB_DTYPE_F32:
+        case MB_DTYPE_Q16_16: case MB_DTYPE_UQ16_16: return 4;
+        case MB_DTYPE_I64: case MB_DTYPE_U64: case MB_DTYPE_F64:
+        case MB_DTYPE_COMPLEX_F32: case MB_DTYPE_Q64: return 8;
+        case MB_DTYPE_I128: case MB_DTYPE_U128: case MB_DTYPE_COMPLEX_F64: return 16;
+        case MB_DTYPE_RATIO64: return 24;
+        default: return 0;
+    }
+}
+
+/* C99-compatible compile-time layout checks (also valid in C11/C++).
+ * Do not use pragma pack or force stronger alignment. Alignment is natural
+ * for this target's ABI, not a fixed cross-architecture alignment promise. */
+typedef char mb_abi_f32_size[(sizeof(mb_f32) == 4) ? 1 : -1];
+typedef char mb_abi_f64_size[(sizeof(mb_f64) == 8) ? 1 : -1];
+typedef char mb_abi_c32_layout[(sizeof(mb_complex32) == 8 &&
+    offsetof(mb_complex32, re) == 0 && offsetof(mb_complex32, im) == 4) ? 1 : -1];
+typedef char mb_abi_c64_layout[(sizeof(mb_complex64) == 16 &&
+    offsetof(mb_complex64, re) == 0 && offsetof(mb_complex64, im) == 8) ? 1 : -1];
+typedef char mb_abi_u128_layout[(sizeof(mb_u128) == 16 &&
+    offsetof(mb_u128, lo) == 0 && offsetof(mb_u128, hi) == 8) ? 1 : -1];
+typedef char mb_abi_i128_layout[(sizeof(mb_i128) == 16 &&
+    offsetof(mb_i128, lo) == 0 && offsetof(mb_i128, hi) == 8) ? 1 : -1];
+typedef char mb_abi_ratio_layout[(sizeof(mb_ratio64) == 24 &&
+    offsetof(mb_ratio64, numerator) == 0 && offsetof(mb_ratio64, denominator) == 8 &&
+    offsetof(mb_ratio64, negative) == 16 && offsetof(mb_ratio64, reserved) == 17) ? 1 : -1];
+typedef char mb_abi_dtype_size[(sizeof(mb_dtype) == 4) ? 1 : -1];
+
+/* On C11/C++11, additionally reject under-aligned or over-aligned versions
+ * of these aggregates. C99 has no standard alignof operator. */
+#if defined(__cplusplus) && __cplusplus >= 201103L
+#define MB_ABI_ALIGNOF(t) alignof(t)
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define MB_ABI_ALIGNOF(t) _Alignof(t)
+#endif
+#ifdef MB_ABI_ALIGNOF
+typedef char mb_abi_c32_align[(MB_ABI_ALIGNOF(mb_complex32) == MB_ABI_ALIGNOF(mb_f32)) ? 1 : -1];
+typedef char mb_abi_c64_align[(MB_ABI_ALIGNOF(mb_complex64) == MB_ABI_ALIGNOF(mb_f64)) ? 1 : -1];
+typedef char mb_abi_u128_align[(MB_ABI_ALIGNOF(mb_u128) == MB_ABI_ALIGNOF(uint64_t)) ? 1 : -1];
+typedef char mb_abi_i128_align[(MB_ABI_ALIGNOF(mb_i128) == MB_ABI_ALIGNOF(uint64_t)) ? 1 : -1];
+typedef char mb_abi_ratio_align[(MB_ABI_ALIGNOF(mb_ratio64) == MB_ABI_ALIGNOF(uint64_t)) ? 1 : -1];
+#undef MB_ABI_ALIGNOF
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* MATHBITS_NUMBER_ABI_H */
+
+/* Outside the include guard: fail loudly if an incompatible embedded
+ * definition was already included. Compatible copies coexist in any order. */
+#if !defined(MATHBITS_NUMBER_ABI_VERSION) || MATHBITS_NUMBER_ABI_VERSION != 1u
+#error "Incompatible Mathbits number ABI revision (expected 1)"
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define RADIX_VERSION "0.2.0"
 #define RADIX_MAX_TOKEN 4096u
 #define RADIX_FORMAT_CAP 32u
+#define RADIX_MAX_COMPLEX_TOKEN (2u * RADIX_MAX_TOKEN + 16u)
+#define RADIX_COMPLEX_FORMAT_CAP (2u * RADIX_FORMAT_CAP + 2u)
 
 typedef enum radix_status {
     RADIX_OK = 0,
@@ -114,18 +305,32 @@ typedef struct radix_decimal {
     bool exponent_exact;
 } radix_decimal;
 
-/* Reduced rational sign * numerator / denominator; denominator > 0.
- * Negative zero is preserved. No ownership or dynamic storage. */
-typedef struct radix_ratio {
-    uint64_t numerator, denominator;
+/* Shared Mathbits storage types. These are typedef aliases, not distinct
+ * structs. Ratio producers initialize its reserved bytes to zero. */
+typedef mb_ratio64 radix_ratio;
+typedef mb_complex32 radix_complex32;
+typedef mb_complex64 radix_complex64;
+
+/* Exact complex component, separated sign and unsigned decimal magnitude.
+ * Real/imaginary coefficients can borrow the input, or static "0"/"1" spans
+ * for implicit zero/one. Magnitude is always a valid unsigned descriptor.
+ * Consumers can use radix_decimal_ratio and then apply negative separately.
+ * Construct only via radix_scan_complex_full; do not alter the descriptors. */
+typedef struct radix_complex_component {
+    radix_decimal magnitude;
     bool negative;
-} radix_ratio;
+} radix_complex_component;
+
+typedef struct radix_complex_decimal {
+    radix_complex_component re, im;
+} radix_complex_decimal;
 
 /* All calls are allocation-free and reentrant; no global mutable state.
  * Inputs are bounded byte spans, not necessarily NUL-terminated.
  * Non-NULL output pointers must designate properly aligned objects, disjoint
  * from input and one another. Outputs unchanged on error unless stated.
- * No whitespace, grouping, locale, underscores, hexadecimal floats, Inf/NaN.
+ * Scalar grammar has no whitespace, grouping, locale, underscores,
+ * hexadecimal floats, Inf/NaN. Complex grammar permits horizontal spaces.
  */
 
 /* Scan one decimal prefix: [+-]?(digits[.digits?]?|.digits)([eE][+-]?digits)?
@@ -157,7 +362,7 @@ radix_status radix_decimal_ratio(const radix_decimal *d, radix_ratio *out);
  * Supports 0..63 fractional bits, nearest-even, no intermediate FP.
  * Inherits ratio's LIMIT; OVERFLOW leaves out untouched. */
 radix_status radix_decimal_q64(const radix_decimal *d, unsigned fraction_bits,
-                               int64_t *out);
+                               mb_q64 *out);
 
 /* Full-span integers in explicit radix 2..36, ASCII case insensitive digits.
  * Optional '+'; '-' accepted only for i64. No implicit base/prefix.
@@ -176,6 +381,36 @@ radix_status radix_format_f32(float value, char *buffer, size_t capacity,
                               size_t *written);
 radix_status radix_format_f64(double value, char *buffer, size_t capacity,
                               size_t *written);
+
+/* Complex codec, full-span only. Real-first forms: real, [sign]i/j,
+ * [sign]decimal i/j (no space before suffix), real +/- [decimal]i/j.
+ * ASCII space/tab allowed around the whole token and around signs, but not
+ * within a decimal or between its coefficient and suffix. No expression
+ * evaluator; no imaginary-first sum, multiplication, NaN, or Inf. Missing
+ * components default to +0; implicit imaginary magnitude is 1.
+ * The global complex span limit is RADIX_MAX_COMPLEX_TOKEN; each decimal is
+ * separately limited to RADIX_MAX_TOKEN. Output unchanged on syntax errors. */
+radix_status radix_scan_complex_full(const char *text, size_t len,
+                                      radix_complex_decimal *out);
+
+/* Convert both components directly to requested width; nearest-even.
+ * On range errors the complete pair is written with signed zeros/infinities;
+ * OVERFLOW takes precedence over UNDERFLOW. Other failures leave it untouched. */
+radix_status radix_complex_decimal_c32(const radix_complex_decimal *d,
+                                        radix_complex32 *out);
+radix_status radix_complex_decimal_c64(const radix_complex_decimal *d,
+                                        radix_complex64 *out);
+radix_status radix_parse_c32(const char *text, size_t len, radix_complex32 *out);
+radix_status radix_parse_c64(const char *text, size_t len, radix_complex64 *out);
+
+/* Finite-only canonical form, both components always explicit:
+ * re[+-]abs(im)i, each with Ryu shortest scientific digits. Preserves both
+ * signed zero bits. No partial writes, same capacity/written rules as scalar
+ * formatting. RADIX_COMPLEX_FORMAT_CAP bytes always suffice. */
+radix_status radix_format_c32(radix_complex32 value, char *buffer,
+                              size_t capacity, size_t *written);
+radix_status radix_format_c64(radix_complex64 value, char *buffer,
+                              size_t capacity, size_t *written);
 
 /* Immutable status name, safe for unknown enum values. */
 const char *radix_status_string(radix_status status);
@@ -6012,7 +6247,7 @@ radix_status radix_parse_f32(const char *s, size_t n, float *out) {
 }
 
 radix_status radix_decimal_ratio(const radix_decimal *d, radix_ratio *out) {
-    radix_ratio r;
+    radix_ratio r = {0};
     unsigned a, b;
     int32_t e;
     if (!out || !radix_descriptor_valid(d)) return RADIX_INVALID;
@@ -6052,7 +6287,7 @@ static int64_t radix_signed(uint64_t magnitude, bool neg) {
     return magnitude == (uint64_t)INT64_MAX + 1u ? INT64_MIN : -(int64_t)magnitude;
 }
 
-radix_status radix_decimal_q64(const radix_decimal *d, unsigned bits, int64_t *out) {
+radix_status radix_decimal_q64(const radix_decimal *d, unsigned bits, mb_q64 *out) {
     radix_ratio r;
     radix_status st;
     uint64_t q, rem, limit;
@@ -6141,6 +6376,175 @@ radix_status radix_format_f64(double v, char *out, size_t cap, size_t *written) 
     if (!isfinite(v)) return RADIX_NONFINITE;
     radix_ryu_d2s_buffered(v, tmp);
     return radix_copy_format(tmp, out, cap, written);
+}
+
+/* Complex codec. Explicit signs are kept outside component decimal spans,
+ * so even "3 - 2i" has two truthful/scanner-produced descriptors. */
+static void radix_complex_space(const char *s, size_t n, size_t *i) {
+    while (*i < n && (s[*i] == ' ' || s[*i] == '\t')) ++*i;
+}
+
+static bool radix_imaginary_unit(char c) { return c == 'i' || c == 'j'; }
+
+static radix_status radix_complex_implicit(radix_complex_component *c,
+                                            bool one, bool negative) {
+    radix_status st = radix_scan_full(one ? "1" : "0", 1u, &c->magnitude);
+    if (st == RADIX_OK) c->negative = negative;
+    return st;
+}
+
+/* Parse a nonnegative coefficient or implicit unit; caller handles sign.
+ * A decimal suffix must be adjacent; no spaces within a coefficient. */
+static radix_status radix_complex_coefficient(const char *s, size_t n,
+                                               size_t *i, bool negative,
+                                               radix_complex_component *c,
+                                               bool *imaginary) {
+    radix_status st;
+    size_t start = *i;
+    if (start == n) return RADIX_INVALID;
+    if (radix_imaginary_unit(s[start])) {
+        *imaginary = true;
+        ++*i;
+        return radix_complex_implicit(c, true, negative);
+    }
+    if (!radix_digit(s[start]) && s[start] != '.') return RADIX_INVALID;
+    st = radix_scan(s + start, n - start, &c->magnitude);
+    if (st != RADIX_OK) return st;
+    c->negative = negative;
+    *i += c->magnitude.length;
+    *imaginary = *i < n && radix_imaginary_unit(s[*i]);
+    if (*imaginary) ++*i;
+    return RADIX_OK;
+}
+
+radix_status radix_scan_complex_full(const char *s, size_t n,
+                                      radix_complex_decimal *out) {
+    radix_complex_decimal d;
+    radix_complex_component first;
+    radix_status st;
+    bool neg = false, imaginary = false;
+    size_t i = 0;
+    if (!s || !out || !n) return RADIX_INVALID;
+    if (n > RADIX_MAX_COMPLEX_TOKEN) return RADIX_LIMIT;
+    radix_complex_space(s,n,&i);
+    if (i < n && (s[i] == '+' || s[i] == '-')) {
+        neg = s[i++] == '-';
+        radix_complex_space(s,n,&i);
+    }
+    st = radix_complex_coefficient(s,n,&i,neg,&first,&imaginary);
+    if (st != RADIX_OK) return st;
+    radix_complex_space(s,n,&i);
+    if (imaginary) {
+        if (i != n) return RADIX_TRAILING;
+        st = radix_complex_implicit(&d.re,false,false);
+        if (st != RADIX_OK) return st;
+        d.im = first;
+    } else {
+        d.re = first;
+        if (i == n) {
+            st = radix_complex_implicit(&d.im,false,false);
+            if (st != RADIX_OK) return st;
+        } else {
+            if (s[i] != '+' && s[i] != '-') return RADIX_TRAILING;
+            neg = s[i++] == '-';
+            radix_complex_space(s,n,&i);
+            st = radix_complex_coefficient(s,n,&i,neg,&d.im,&imaginary);
+            if (st != RADIX_OK) return st;
+            if (!imaginary) return RADIX_INVALID;
+            radix_complex_space(s,n,&i);
+            if (i != n) return RADIX_TRAILING;
+        }
+    }
+    *out = d;
+    return RADIX_OK;
+}
+
+static bool radix_complex_value_status(radix_status st) {
+    return st == RADIX_OK || st == RADIX_OVERFLOW || st == RADIX_UNDERFLOW;
+}
+
+static radix_status radix_complex_range_status(radix_status a, radix_status b) {
+    if (a == RADIX_OVERFLOW || b == RADIX_OVERFLOW) return RADIX_OVERFLOW;
+    if (a == RADIX_UNDERFLOW || b == RADIX_UNDERFLOW) return RADIX_UNDERFLOW;
+    return RADIX_OK;
+}
+
+radix_status radix_complex_decimal_c32(const radix_complex_decimal *d,
+                                        radix_complex32 *out) {
+    radix_complex32 v;
+    radix_status a,b;
+    if (!d || !out) return RADIX_INVALID;
+    a = radix_decimal_f32(&d->re.magnitude, &v.re);
+    if (!radix_complex_value_status(a)) return a;
+    b = radix_decimal_f32(&d->im.magnitude, &v.im);
+    if (!radix_complex_value_status(b)) return b;
+    v.re = d->re.negative ? -v.re : v.re;
+    v.im = d->im.negative ? -v.im : v.im;
+    *out = v;
+    return radix_complex_range_status(a,b);
+}
+
+radix_status radix_complex_decimal_c64(const radix_complex_decimal *d,
+                                        radix_complex64 *out) {
+    radix_complex64 v;
+    radix_status a,b;
+    if (!d || !out) return RADIX_INVALID;
+    a = radix_decimal_f64(&d->re.magnitude, &v.re);
+    if (!radix_complex_value_status(a)) return a;
+    b = radix_decimal_f64(&d->im.magnitude, &v.im);
+    if (!radix_complex_value_status(b)) return b;
+    v.re = d->re.negative ? -v.re : v.re;
+    v.im = d->im.negative ? -v.im : v.im;
+    *out = v;
+    return radix_complex_range_status(a,b);
+}
+
+radix_status radix_parse_c32(const char *s, size_t n, radix_complex32 *out) {
+    radix_complex_decimal d;
+    radix_status st;
+    if (!out) return RADIX_INVALID;
+    st = radix_scan_complex_full(s,n,&d);
+    return st == RADIX_OK ? radix_complex_decimal_c32(&d,out) : st;
+}
+
+radix_status radix_parse_c64(const char *s, size_t n, radix_complex64 *out) {
+    radix_complex_decimal d;
+    radix_status st;
+    if (!out) return RADIX_INVALID;
+    st = radix_scan_complex_full(s,n,&d);
+    return st == RADIX_OK ? radix_complex_decimal_c64(&d,out) : st;
+}
+
+radix_status radix_format_c32(radix_complex32 v, char *out,
+                              size_t cap, size_t *written) {
+    char tmp[RADIX_COMPLEX_FORMAT_CAP];
+    size_t a,b;
+    radix_status st;
+    if (!isfinite(v.re) || !isfinite(v.im)) return RADIX_NONFINITE;
+    st = radix_format_f32(v.re,tmp,sizeof(tmp),&a);
+    if (st != RADIX_OK) return st;
+    tmp[a++] = signbit(v.im) ? '-' : '+';
+    st = radix_format_f32(fabsf(v.im),tmp+a,sizeof(tmp)-a,&b);
+    if (st != RADIX_OK) return st;
+    tmp[a+b] = 'i';
+    tmp[a+b+1u] = '\0';
+    return radix_copy_format(tmp,out,cap,written);
+}
+
+radix_status radix_format_c64(radix_complex64 v, char *out,
+                              size_t cap, size_t *written) {
+    char tmp[RADIX_COMPLEX_FORMAT_CAP];
+    size_t a,b;
+    radix_status st;
+    if (!isfinite(v.re) || !isfinite(v.im)) return RADIX_NONFINITE;
+    st = radix_format_f64(v.re,tmp,sizeof(tmp),&a);
+    if (st != RADIX_OK) return st;
+    tmp[a++] = signbit(v.im) ? '-' : '+';
+    st = radix_format_f64(fabs(v.im),tmp+a,sizeof(tmp)-a,&b);
+    if (st != RADIX_OK) return st;
+    tmp[a+b] = 'i';
+    tmp[a+b+1u] = '\0';
+    return radix_copy_format(tmp,out,cap,written);
 }
 
 const char *radix_status_string(radix_status st) {

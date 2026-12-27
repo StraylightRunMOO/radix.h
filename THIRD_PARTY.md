@@ -29,3 +29,12 @@ mapping, exact-rational and fixed-point conversion.
   and implementation.
 - Ulf Adams, *Ryū: Fast Float-to-String Conversion*, PLDI 2018,
   [DOI 10.1145/3192366.3192369](https://doi.org/10.1145/3192366.3192369).
+
+## Shared ecosystem ABI
+
+The Mathbits numeric ABI v1 header is maintained in the same Straylight
+ecosystem under MIT, not an additional third-party runtime dependency.
+`third_party/mathbits/number_abi.h` is a byte-identical vendored copy of
+[mathbits @ 9a60e48b2efcf20a68d433b9f8e9c69406db6e21](https://github.com/StraylightRunMOO/mathbits/blob/9a60e48b2efcf20a68d433b9f8e9c69406db6e21/include/mathbits/number_abi.h),
+source blob `fc6b0e59e173c54b92fdfddc4a24377b361f316c`. Its MIT notice
+and version check are embedded in the distributable header intact.

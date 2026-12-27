@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(radix VERSION 0.1.0 LANGUAGES C)
+project(radix VERSION 0.2.0 LANGUAGES C)
 include(GNUInstallDirs)
 include(CTest)
 include(CMakePackageConfigHelpers)
@@ -48,10 +48,13 @@ endfunction()
 if(BUILD_TESTING)
   radix_executable(radix_tests tests/test_radix.c)
   add_test(NAME radix_tests COMMAND radix_tests)
+  radix_executable(radix_abi_tests tests/test_abi.c)
+  add_test(NAME radix_abi_tests COMMAND radix_abi_tests)
 endif()
 if(RADIX_BUILD_EXAMPLES)
   radix_executable(radix_lexer examples/lexer.c)
   radix_executable(radix_fixed examples/fixed.c)
+  radix_executable(radix_complex examples/complex.c)
 endif()
 if(RADIX_BUILD_BENCHMARKS)
   radix_executable(radix_bench bench/bench_radix.c)
@@ -66,7 +69,7 @@ configure_package_config_file(cmake/radix-config.cmake.in
   ${CMAKE_CURRENT_BINARY_DIR}/radix-config.cmake
   INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/radix)
 write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/radix-config-version.cmake
-  VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
+  VERSION ${PROJECT_VERSION} COMPATIBILITY SameMinorVersion)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/radix-config.cmake
               ${CMAKE_CURRENT_BINARY_DIR}/radix-config-version.cmake
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/radix)
