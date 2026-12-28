@@ -275,3 +275,8 @@ existing lexers; Mathbits now publishes the common ABI; the other client librari
 Radix's own code is MIT. The distributable header incorporates pinned
 third-party conversion code with licenses and attribution retained.
 See [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Optional [unit lexer profile](include/radix_units.h):
+`radix_scan_unit_prefix` allows a unit suffix such as `3eV` without relaxing
+the strict ordinary decimal grammar. Include this small adapter separately
+when needed.

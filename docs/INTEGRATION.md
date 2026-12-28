@@ -84,3 +84,14 @@ Mathbits now publishes the canonical ABI, but the other client libraries
 have not been modified. An optional
 build-time integration in each project is the next step; preserve and test
 each language's existing syntax and error mapping before replacing a lexer.
+
+### Unit-adjacent numeric prefixes
+
+Include the optional `radix_units.h` adapter when your grammar permits a
+unit immediately after a coefficient. `radix_scan_unit_prefix("3eV",3,&d)`
+returns the one-byte decimal prefix, while ordinary `radix_scan` rejects
+that span as a malformed exponent. The adapter consumes a valid exponent
+(`3e-2m` consumes four bytes) and otherwise leaves e/E to the unit lexer.
+It deliberately does not validate the remainder. Never use it for full
+numeric fields or for Reckon's strict expression grammar. The standalone
+`radix.h` is unchanged; no extra implementation macro is needed.

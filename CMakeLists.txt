@@ -60,7 +60,7 @@ if(RADIX_BUILD_BENCHMARKS)
   radix_executable(radix_bench bench/bench_radix.c)
 endif()
 
-install(FILES include/radix.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES include/radix.h include/radix_units.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES LICENSE third_party/fp-LICENSE third_party/ryu-LICENSE-Boost
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/radix)
 install(TARGETS radix EXPORT radix-targets)
