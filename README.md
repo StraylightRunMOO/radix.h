@@ -280,3 +280,15 @@ Optional [unit lexer profile](include/radix_units.h):
 `radix_scan_unit_prefix` allows a unit suffix such as `3eV` without relaxing
 the strict ordinary decimal grammar. Include this small adapter separately
 when needed.
+
+### Wide integers and batches
+
+Include `radix_wide.h` for C99 portable `mb_u128`/`mb_i128` parsing and
+formatting in bases 2–36. Signed values are two's-complement bit patterns;
+no compiler-specific 128-bit integer type or implicit base prefixes.
+Formatting uses lowercase digits and `RADIX_WIDE_FORMAT_CAP` bytes suffice
+(including NUL). Parse overflow leaves outputs unchanged.
+
+`radix_batch.h` exposes F32/F64 span batches with one status per element,
+no allocations, and the existing scalar range semantics (signed infinity
+or zero). This is a scalar baseline, not a claimed SIMD acceleration.

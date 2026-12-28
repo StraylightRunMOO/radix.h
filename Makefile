@@ -24,7 +24,10 @@ $(BUILD)/fixed: examples/fixed.c $(IMPL) $(HEADER) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) examples/fixed.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/bench: bench/bench_radix.c $(IMPL) $(HEADER) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) bench/bench_radix.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
-test: $(BUILD)/test_radix $(BUILD)/abi
+$(BUILD)/wide: tests/test_wide.c $(IMPL) $(HEADER) include/radix_wide.h include/radix_batch.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) tests/test_wide.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
+test: $(BUILD)/test_radix $(BUILD)/abi $(BUILD)/wide
+	$(BUILD)/wide
 	$(BUILD)/test_radix
 	$(BUILD)/abi
 examples: $(BUILD)/lexer $(BUILD)/fixed $(BUILD)/complex
