@@ -22,7 +22,7 @@ It preserves the decimal as a decimal until you actually ask for a binary float.
 - Checked signed/unsigned 64-bit integer parsing in bases 2–36.
 - Exact-rational fixed-point conversion with ties-to-even rounding.
 - Direct binary32/binary64 complex number parsing and formatting.
-- Common [Mathbits numeric ABI v1](https://github.com/StraylightRunMOO/mathbits/blob/9a60e48b2efcf20a68d433b9f8e9c69406db6e21/docs/NUMBER_ABI.md) storage types and dtype IDs.
+- Common [Numberwang numeric ABI v1](https://github.com/StraylightRunMOO/numberwang.h/blob/master/docs/NUMBER_ABI.md) storage types and dtype IDs.
 - Explicit status/error contracts; signed zero and representable subnormals.
 - Optional portable backend; no compulsory SIMD or native 128-bit integer type.
 
@@ -77,7 +77,7 @@ radix_status status = radix_parse_f64("3.141592653589793", 17, &value);
 ## Complex numbers (v0.2)
 
 ```c
-mb_complex64 z;
+sl_complex64 z;
 char buf[RADIX_COMPLEX_FORMAT_CAP];
 
 if (radix_parse_c64("3 + 2i", 6, &z) == RADIX_OK &&
@@ -110,23 +110,23 @@ errors leave the output untouched.
 
 ### Shared numeric ABI
 
-Radix embeds a byte-identical copy of Mathbits'
-[`number_abi.h`](https://github.com/StraylightRunMOO/mathbits/blob/9a60e48b2efcf20a68d433b9f8e9c69406db6e21/include/mathbits/number_abi.h).
+Radix embeds a byte-identical copy of Numberwang'
+[`number_abi.h`](https://github.com/StraylightRunMOO/numberwang.h/blob/master/include/numberwang/number_abi.h).
 
-- `radix_complex32` = `mb_complex32` (8 bytes)
-- `radix_complex64` = `mb_complex64` (16 bytes)
-- `radix_ratio` = `mb_ratio64` (24 bytes; sign byte and zeroed reserved bytes)
-- `mb_dtype` is a fixed uint32_t type ID with an explicit element-size map.
+- `radix_complex32` = `sl_complex32` (8 bytes)
+- `radix_complex64` = `sl_complex64` (16 bytes)
+- `radix_ratio` = `sl_ratio64` (24 bytes; sign byte and zeroed reserved bytes)
+- `sl_dtype` is a fixed uint32_t type ID with an explicit element-size map.
 
 The ABI also defines portable low/high-limb i128/u128 storage, raw F16/BF16
 bits, fixed-point raw types, and standard integer/float aliases. No
 runtime arithmetic or VM representation is imposed on client libraries.
-No external include is required; compatible Mathbits and Radix headers
+No external include is required; compatible Numberwang and Radix headers
 can be used in either order. Incompatible revisions are compile errors.
 
 **Migration from v0.1:** rebuild clients using `radix_ratio`.
 Its typedef name and named numerator/denominator/negative fields remain,
-but it is now an alias of `mb_ratio64`, with a uint8_t sign and explicit
+but it is now an alias of `sl_ratio64`, with a uint8_t sign and explicit
 reserved bytes. Code using the old `struct radix_ratio` tag or assuming
 its old layout needs updating. Initialize aggregates with `{0}` and
 assign fields (or fully initialize the new reserved bytes). This is not
@@ -264,11 +264,11 @@ claim of universal superiority to libc. See [ROADMAP.md](ROADMAP.md).
   floating-point literal semantics in expression compilation.
 - [Hogshead](https://github.com/StraylightRunMOO/hogshead.h): exact scale
   factors when available instead of prematurely rounding to doubles.
-- Pigeon / mathbits / tensio: consistent scalar and textual tensor codecs.
+- Pigeon / Numberwang / tensio: consistent scalar and textual tensor codecs.
 - Dyplex: decimal-to-integer fixed-point input without double rounding.
 
 [Integration notes](docs/INTEGRATION.md) explain how to wire this into
-existing lexers; Mathbits now publishes the common ABI; the other client libraries are not modified by this release.
+existing lexers; Numberwang now publishes the common ABI; the other client libraries are not modified by this release.
 
 ## License and provenance
 
@@ -283,7 +283,7 @@ when needed.
 
 ### Wide integers and batches
 
-Include `radix_wide.h` for C99 portable `mb_u128`/`mb_i128` parsing and
+Include `radix_wide.h` for C99 portable `sl_u128`/`sl_i128` parsing and
 formatting in bases 2–36. Signed values are two's-complement bit patterns;
 no compiler-specific 128-bit integer type or implicit base prefixes.
 Formatting uses lowercase digits and `RADIX_WIDE_FORMAT_CAP` bytes suffice

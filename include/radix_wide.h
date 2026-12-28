@@ -4,14 +4,14 @@
 #include "radix.h"
 
 /* Internal unsigned two's-complement negation, modulo 2^128. */
-static inline mb_u128 radix_wide_neg_(mb_u128 x)
+static inline sl_u128 radix_wide_neg_(sl_u128 x)
 {
-    mb_u128 r;
+    sl_u128 r;
     r.lo=~x.lo+UINT64_C(1);r.hi=~x.hi+(r.lo==0);
     return r;
 }
 static inline radix_status radix_wide_magnitude_(const char *s,size_t n,
-                                                  unsigned base,mb_u128 *out)
+                                                  unsigned base,sl_u128 *out)
 {
     uint32_t limb[4]={0,0,0,0};size_t i,j;
     if(!s||!n||base<2||base>36)return RADIX_INVALID;
@@ -38,7 +38,7 @@ static inline radix_status radix_wide_magnitude_(const char *s,size_t n,
  * Output is naturally aligned, disjoint from span, unchanged on error.
  * No allocations, locale, compiler extensions or shared mutable state. */
 static inline radix_status radix_parse_u128(const char *s,size_t n,
-                                              unsigned base,mb_u128 *out)
+                                              unsigned base,sl_u128 *out)
 {
     if(!out||!s||!n)return RADIX_INVALID;
     if(n>RADIX_MAX_TOKEN)return RADIX_LIMIT;
@@ -46,9 +46,9 @@ static inline radix_status radix_parse_u128(const char *s,size_t n,
     return radix_wide_magnitude_(s,n,base,out);
 }
 static inline radix_status radix_parse_i128(const char *s,size_t n,
-                                              unsigned base,mb_i128 *out)
+                                              unsigned base,sl_i128 *out)
 {
-    mb_u128 x;int neg;radix_status rc;
+    sl_u128 x;int neg;radix_status rc;
     if(!out||!s||!n)return RADIX_INVALID;
     if(n>RADIX_MAX_TOKEN)return RADIX_LIMIT;
     neg=*s=='-';if(neg||*s=='+'){++s;--n;}
@@ -60,7 +60,7 @@ static inline radix_status radix_parse_i128(const char *s,size_t n,
     out->lo=x.lo;out->hi=x.hi;return RADIX_OK;
 }
 #define RADIX_WIDE_FORMAT_CAP 130u
-static inline radix_status radix_wide_format_(mb_u128 x,int neg,unsigned base,
+static inline radix_status radix_wide_format_(sl_u128 x,int neg,unsigned base,
                                                char *buf,size_t cap,size_t *written)
 {
     const char digits[]="0123456789abcdefghijklmnopqrstuvwxyz";
@@ -85,13 +85,13 @@ static inline radix_status radix_wide_format_(mb_u128 x,int neg,unsigned base,
 /* Canonical lower-case digits, no prefix; signed values are two's-complement
  * bit patterns. Caller owns mutually disjoint buffer/written. No partial
  * write on errors. NULL/0 sizes; written excludes NUL. Thread-safe. */
-static inline radix_status radix_format_u128(mb_u128 x,unsigned base,
+static inline radix_status radix_format_u128(sl_u128 x,unsigned base,
                                               char *buf,size_t cap,size_t *written)
 {return radix_wide_format_(x,0,base,buf,cap,written);}
-static inline radix_status radix_format_i128(mb_i128 x,unsigned base,
+static inline radix_status radix_format_i128(sl_i128 x,unsigned base,
                                               char *buf,size_t cap,size_t *written)
 {
-    mb_u128 m;int neg=(int)(x.hi>>63);m.lo=x.lo;m.hi=x.hi;
+    sl_u128 m;int neg=(int)(x.hi>>63);m.lo=x.lo;m.hi=x.hi;
     if(neg)m=radix_wide_neg_(m);
     return radix_wide_format_(m,neg,base,buf,cap,written);
 }

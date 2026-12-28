@@ -12,7 +12,7 @@ static sample data[N];
 typedef struct complex_sample {
     char str[RADIX_COMPLEX_FORMAT_CAP];
     size_t len;
-    mb_complex64 value;
+    sl_complex64 value;
 } complex_sample;
 static complex_sample complex_data[N];
 static uint64_t state = UINT64_C(23489578341);
@@ -47,7 +47,7 @@ int main(void) {
     }
     for(i=0;i<count;++i) {
         size_t k=(i+1u)%count;
-        mb_complex64 parsed;
+        sl_complex64 parsed;
         int n=snprintf(complex_data[i].str,sizeof(complex_data[i].str),"%s%s%si",
                        data[i].str,data[k].str[0]=='-'?"":"+",data[k].str);
         if(n<0 || (size_t)n>=sizeof(complex_data[i].str)) return 1;
@@ -90,7 +90,7 @@ int main(void) {
     sum=0.;
     start=clock();
     for(j=0;j<REPS;++j) for(i=0;i<count;++i) {
-        mb_complex64 z;
+        sl_complex64 z;
         if(radix_parse_c64(complex_data[i].str,complex_data[i].len,&z)!=RADIX_OK) return 1;
         sum+=z.re+z.im;
     }

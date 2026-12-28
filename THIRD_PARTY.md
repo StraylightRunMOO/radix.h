@@ -5,7 +5,7 @@ following pinned, attributed code, with their license texts embedded.
 
 | Component | Pinned upstream | License used |
 |---|---|---|
-| FFC, C port of fast_float | [kolemannix/ffc.h @ 7ded1cc](https://github.com/kolemannix/ffc.h/commit/7ded1cc961cc725b8cf9dfe0d0762a562716e9d0), source blob `3a802af95e1cc2410dcdf01ea4a030e17b776eb1` | MIT (also offered under Apache-2.0 or BSL-1.0) |
+| FFC, C port of fast_float | [kolemannix/ffc.h @ 7ded1cc](https://github.com/kolemannix/ffc.h/commit/7ded1cc961cc725b8cf9dfe0d0762a562716e9d0), source blob `ddb3f8549876715ad4101558733b8b3c06ffbf0d` | MIT (also offered under Apache-2.0 or BSL-1.0) |
 | Ryu formatter, as amalgamated by tidwall/fp | [tidwall/fp @ 852233f](https://github.com/tidwall/fp/commit/852233f9a4910ed4dd26c3cec4bc662c2d65416d), formatter-only extract of fp.c | Tidwall MIT, Ryu BSL-1.0 |
 | Ryu original upstream | [ulfjack/ryu](https://github.com/ulfjack/ryu) | BSL-1.0 (also offered under Apache-2.0) |
 
@@ -32,9 +32,9 @@ mapping, exact-rational and fixed-point conversion.
 
 ## Shared ecosystem ABI
 
-The Mathbits numeric ABI v1 header is maintained in the same Straylight
+The Numberwang numeric ABI v1 header is maintained in the same Straylight
 ecosystem under MIT, not an additional third-party runtime dependency.
-`third_party/mathbits/number_abi.h` is a byte-identical vendored copy of
-[mathbits @ 9a60e48b2efcf20a68d433b9f8e9c69406db6e21](https://github.com/StraylightRunMOO/mathbits/blob/9a60e48b2efcf20a68d433b9f8e9c69406db6e21/include/mathbits/number_abi.h),
-source blob `fc6b0e59e173c54b92fdfddc4a24377b361f316c`. Its MIT notice
+`third_party/numberwang/number_abi.h` is a byte-identical vendored copy of
+[Numberwang](https://github.com/StraylightRunMOO/numberwang.h/blob/master/include/numberwang/number_abi.h),
+source blob `ddb3f8549876715ad4101558733b8b3c06ffbf0d`. Its MIT notice
 and version check are embedded in the distributable header intact.

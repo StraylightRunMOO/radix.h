@@ -14,7 +14,7 @@ $(BUILD):
 	mkdir -p $@
 $(BUILD)/test_radix: tests/test_radix.c $(IMPL) $(HEADER) include/radix_units.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) tests/test_radix.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
-$(BUILD)/abi: tests/test_abi.c $(IMPL) $(HEADER) third_party/mathbits/number_abi.h | $(BUILD)
+$(BUILD)/abi: tests/test_abi.c $(IMPL) $(HEADER) third_party/numberwang/number_abi.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) tests/test_abi.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/complex: examples/complex.c $(IMPL) $(HEADER) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) examples/complex.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@

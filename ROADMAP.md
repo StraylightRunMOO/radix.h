@@ -9,7 +9,7 @@
 ## v0.2 — complex codec and common number ABI
 - Exact component decomposition, pure-real/imaginary and real-first forms.
 - Direct complex binary32/binary64 parse; finite canonical Ryu pair format.
-- Pinned shared Mathbits numeric ABI v1, including complex and rational
+- Pinned shared Numberwang numeric ABI v1, including complex and rational
   values, wide-integer limbs, fixed-point types and stable dtype IDs.
 - ABI layout/include-order and randomized complex parity tests.
 
@@ -31,7 +31,7 @@
   native i128 implementation after reviewing its checked arithmetic semantics.
 - Caller-supplied large significand accumulator; exact ratio support
   beyond uint64 without adopting an incompatible bigint runtime.
-- Big-decimal or rational adapter for mathbits. No forced heap allocation.
+- Big-decimal or rational adapter for Numberwang. No forced heap allocation.
 - Coordinated optional Radix integration into Reckon and Hogshead,
   Pigeon and Dyplex.
 - Additional target validation: ARM64/NEON, Emscripten, big-endian, MCU scalar.

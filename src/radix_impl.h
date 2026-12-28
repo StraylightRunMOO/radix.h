@@ -192,7 +192,7 @@ static int64_t radix_signed(uint64_t magnitude, bool neg) {
     return magnitude == (uint64_t)INT64_MAX + 1u ? INT64_MIN : -(int64_t)magnitude;
 }
 
-radix_status radix_decimal_q64(const radix_decimal *d, unsigned bits, mb_q64 *out) {
+radix_status radix_decimal_q64(const radix_decimal *d, unsigned bits, sl_q64 *out) {
     radix_ratio r;
     radix_status st;
     uint64_t q, rem, limit;

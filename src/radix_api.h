@@ -52,11 +52,11 @@ typedef struct radix_decimal {
     bool exponent_exact;
 } radix_decimal;
 
-/* Shared Mathbits storage types. These are typedef aliases, not distinct
+/* Shared Numberwang storage types. These are typedef aliases, not distinct
  * structs. Ratio producers initialize its reserved bytes to zero. */
-typedef mb_ratio64 radix_ratio;
-typedef mb_complex32 radix_complex32;
-typedef mb_complex64 radix_complex64;
+typedef sl_ratio64 radix_ratio;
+typedef sl_complex32 radix_complex32;
+typedef sl_complex64 radix_complex64;
 
 /* Exact complex component, separated sign and unsigned decimal magnitude.
  * Real/imaginary coefficients can borrow the input, or static "0"/"1" spans
@@ -109,7 +109,7 @@ radix_status radix_decimal_ratio(const radix_decimal *d, radix_ratio *out);
  * Supports 0..63 fractional bits, nearest-even, no intermediate FP.
  * Inherits ratio's LIMIT; OVERFLOW leaves out untouched. */
 radix_status radix_decimal_q64(const radix_decimal *d, unsigned fraction_bits,
-                               mb_q64 *out);
+                               sl_q64 *out);
 
 /* Full-span integers in explicit radix 2..36, ASCII case insensitive digits.
  * Optional '+'; '-' accepted only for i64. No implicit base/prefix.

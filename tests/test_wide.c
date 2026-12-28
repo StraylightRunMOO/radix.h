@@ -6,7 +6,7 @@
 #define CHECK(x) do {if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 int main(void)
 {
-    mb_u128 u={0,0},v;mb_i128 i={0,0},j;
+    sl_u128 u={0,0},v;sl_i128 i={0,0},j;
     char b[RADIX_WIDE_FORMAT_CAP];size_t n;unsigned base,k;
     uint64_t rng=UINT64_C(0x123456789abcdef);
     const char *max="340282366920938463463374607431768211455";

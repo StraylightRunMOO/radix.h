@@ -95,7 +95,7 @@ signed-zero components, accidental re-parsing as an integer, or conversion
 via a wider floating-point type. Buffer errors never write partial text.
 
 Radix's complex and ratio typedefs alias the canonical
-[Mathbits numeric ABI](https://github.com/StraylightRunMOO/mathbits/blob/9a60e48b2efcf20a68d433b9f8e9c69406db6e21/docs/NUMBER_ABI.md).
+[Numberwang numeric ABI](https://github.com/StraylightRunMOO/numberwang.h/blob/master/docs/NUMBER_ABI.md).
 The embedded header is identical to the canonical file and checks
 incompatible versions regardless of include order. The ABI specifies
 native-endian value layouts and storage IDs, not a serialized bitstream,

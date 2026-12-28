@@ -28,7 +28,7 @@ notices = "\n".join((root / p).read_text().rstrip() for p in (
 parts = ["/* Standalone distribution license notices:\n" + notices + "\n*/\n",
          (root / "src/radix_api.h").read_text().replace(
              "/* RADIX_EMBED_NUMBER_ABI */",
-             (root / "third_party/mathbits/number_abi.h").read_text().rstrip()),
+             (root / "third_party/numberwang/number_abi.h").read_text().rstrip()),
          "\n/* Embedded fast_float C port (upstream notices below). */\n"
          "#define RADIX_BACKEND_FFC_IMPL\n", ffc,
          "\n#undef RADIX_BACKEND_FFC_IMPL\n",

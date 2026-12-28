@@ -1,6 +1,6 @@
 #include "radix.h"
 #include "radix_units.h"
-#include "../third_party/mathbits/number_abi.h"
+#include "../third_party/numberwang/number_abi.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -179,7 +179,7 @@ static void locale_check(void) {
         CHECK(F64("2,54",&d)==RADIX_TRAILING);
         CHECK(radix_format_f64(d,s,sizeof(s),NULL)==RADIX_OK && strcmp(s,"2.54E0")==0);
         {
-            mb_complex64 z;
+            sl_complex64 z;
             CHECK(radix_parse_c64("2.54-1.5i",9,&z)==RADIX_OK && z.re==2.54 && z.im==-1.5);
         }
         puts("radix: decimal-comma locale independence passed");
@@ -211,8 +211,8 @@ static void malformed_spans(void) {
             CHECK(st==RADIX_OK || st==RADIX_OVERFLOW || st==RADIX_UNDERFLOW);
         }
         {
-            mb_complex64 z;
-            mb_complex32 w;
+            sl_complex64 z;
+            sl_complex32 w;
             radix_complex_decimal cd;
             st=radix_scan_complex_full(s,n,&cd);
             if(st==RADIX_OK) {
@@ -231,10 +231,10 @@ static void malformed_spans(void) {
 #define CSCAN(s, d) radix_scan_complex_full((s), sizeof(s)-1u, (d))
 
 static void complex_edges(void) {
-    mb_complex64 z = {123.,456.};
-    mb_complex32 w = {123.f,456.f};
+    sl_complex64 z = {123.,456.};
+    sl_complex32 w = {123.f,456.f};
     radix_complex_decimal d;
-    mb_ratio64 exact;
+    sl_ratio64 exact;
     char buf[RADIX_COMPLEX_FORMAT_CAP] = "untouched";
     char large[RADIX_MAX_COMPLEX_TOKEN+1u];
     size_t n = 0;
@@ -315,8 +315,8 @@ static void complex_roundtrips(void) {
     for (i=0;i<100000u;++i) {
         uint64_t a=rng(),b=rng();
         uint32_t c=(uint32_t)rng(),d=(uint32_t)rng();
-        mb_complex64 z,w;
-        mb_complex32 x,y;
+        sl_complex64 z,w;
+        sl_complex32 x,y;
         size_t n;
         memcpy(&z.re,&a,8); memcpy(&z.im,&b,8);
         memcpy(&x.re,&c,4); memcpy(&x.im,&d,4);

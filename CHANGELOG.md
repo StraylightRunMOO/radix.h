@@ -3,9 +3,9 @@
 ## 0.2.0 — 2026-12-27
 - Full-span complex literal scanner and exact component decomposition.
 - Direct complex binary32/binary64 parsing and signed-zero-preserving Ryu output.
-- Shared Mathbits numeric ABI v1; radix_complex32/64 and radix_ratio are aliases.
+- Shared Numberwang numeric ABI v1; radix_complex32/64 and radix_ratio are aliases.
 - ABI migration: rebuild consumers of radix_ratio; old struct tag is replaced
-  by mb_ratio64, sign is uint8_t, and explicit reserved bytes are zero.
+  by sl_ratio64, sign is uint8_t, and explicit reserved bytes are zero.
 - Complex edge, randomized, locale, layout, include-order and benchmark coverage.
 
 ## 0.1.0 — 2026-12-27
