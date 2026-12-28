@@ -12,7 +12,7 @@ HEADER = include/radix.h
 all: test examples
 $(BUILD):
 	mkdir -p $@
-$(BUILD)/test_radix: tests/test_radix.c $(IMPL) $(HEADER) | $(BUILD)
+$(BUILD)/test_radix: tests/test_radix.c $(IMPL) $(HEADER) include/radix_units.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) tests/test_radix.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@
 $(BUILD)/abi: tests/test_abi.c $(IMPL) $(HEADER) third_party/mathbits/number_abi.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) tests/test_abi.c $(IMPL) $(LDFLAGS) $(LDLIBS) -o $@

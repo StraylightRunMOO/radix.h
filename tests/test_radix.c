@@ -1,4 +1,5 @@
 #include "radix.h"
+#include "radix_units.h"
 #include "../third_party/mathbits/number_abi.h"
 #include <inttypes.h>
 #include <stdio.h>
@@ -30,6 +31,11 @@ static void scan_and_fixed(void) {
     uint64_t u;
     const char span[] = {'+','1','2','.','5','0','0','e','-','1','k','g'};
     char large[RADIX_MAX_TOKEN+1u];
+    CHECK(radix_scan_unit_prefix("3eV",3,&d)==RADIX_OK && d.length==1);
+    CHECK(radix_scan_unit_prefix("3E-2m",5,&d)==RADIX_OK && d.length==4 && d.exponent10==-2);
+    CHECK(radix_scan_unit_prefix("1e+",3,&d)==RADIX_OK && d.length==1);
+    CHECK(radix_scan("1e+",3,&d)==RADIX_INVALID);
+    CHECK(radix_scan_unit_prefix(".eV",3,&d)==RADIX_INVALID);
     CHECK(radix_scan(span,sizeof(span),&d)==RADIX_OK);
     CHECK(d.length==10 && d.significand==125 && d.exponent10==-2 &&
           d.fits_u64 && d.exponent_exact && d.significant_digits==3);
